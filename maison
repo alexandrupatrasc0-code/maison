@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inspección de Entrada - Detailing Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f1f5f9;
+        }
+
+        .card {
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+        }
+
+        .input-field {
+            background-color: #0f172a;
+            border: 1px solid #475569;
+            color: white;
+            padding: 10px;
+            border-radius: 8px;
+            width: 100%;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
+        }
+
+        .damage-item {
+            display: flex;
+            align-items: center;
+            padding: 12px;
+            border-bottom: 1px solid #334155;
+        }
+
+        .photo-preview {
+            width: 80px;
+            height: 80px;
+            object-fit: cover;
+            border-radius: 6px;
+            margin-left: 10px;
+        }
+
+        /* Estilos para el PDF (Ocultos en pantalla) */
+        #pdf-template {
+            display: none;
+            padding: 40px;
+            background: white;
+            color: black;
+            width: 800px;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <!-- Encabezado -->
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl font-bold text-blue-500">CHECKLIST MAISON CAR </h1>
+            <p class="text-slate-400">Inspección de estado previo al servicio</p>
+        </header>
+
+        <!-- Formulario de Datos -->
+        <section class="card p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4 flex items-center">
+                <span class="mr-2">📋</span> Datos del Vehículo
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm mb-1 text-slate-400">Cliente</label>
+                    <input type="text" id="clientName" class="input-field" placeholder="Nombre completo">
+                </div>
+                <div>
+                    <label class="block text-sm mb-1 text-slate-400">Vehículo (Marca/Modelo)</label>
+                    <input type="text" id="carModel" class="input-field" placeholder="Ej: BMW M3 G80">
+                </div>
+                <div>
+                    <label class="block text-sm mb-1 text-slate-400">Matrícula </label>
+                    <input type="text" id="carPlate" class="input-field" placeholder="0000-XXX">
+                </div>
+                <div>
+                    <label class="block text-sm mb-1 text-slate-400">Kilometraje</label>
+                    <input type="number" id="mileage" class="input-field" placeholder="Km actuales">
+                </div>
+            </div>
+        </section>
+
+        <!-- Checklist de Daños -->
+        <section class="card p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4 flex items-center">
+                <span class="mr-2">🔍</span> Inspección Visual
+            </h2>
+            <div id="checklistContainer">
+                <!-- Se generará dinámicamente -->
+            </div>
+        </section>
+
+        <!-- Galería de Fotos Rápidas -->
+        <section class="card p-6 mb-8">
+            <h2 class="text-xl font-semibold mb-4 flex items-center">
+                <span class="mr-2">📸</span> Evidencia Fotográfica General
+            </h2>
+            <div class="flex flex-wrap gap-4 mb-4" id="generalPhotos"></div>
+            <label class="btn-primary px-6 py-3 rounded-lg font-bold cursor-pointer inline-block">
+                Añadir Foto
+                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleGeneralPhoto(this)">
+            </label>
+        </section>
+
+        <!-- Botón Exportar -->
+        <div class="flex flex-col gap-4">
+            <button onclick="generatePDF()" class="btn-primary w-full py-4 rounded-xl text-lg font-bold shadow-lg">
+                Generar Reporte PDF
+            </button>
+            <p class="text-center text-xs text-slate-500">Asegúrate de haber completado todos los puntos críticos antes de exportar.</p>
+        </div>
+    </div>
+
+    <!-- Contenedor Invisible para Captura de PDF -->
+    <div id="pdf-content" style="position: absolute; left: -9999px; top: 0; background: white; color: black; width: 800px; padding: 40px;">
+        <div style="border-bottom: 2px solid #2563eb; padding-bottom: 20px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <h1 style="font-size: 28px; margin: 0; color: #2563eb;">REPORTE DE INSPECCIÓN</h1>
+                <p style="margin: 5px 0 0 0; color: #666;">Centro de Detallado Profesional</p>
+            </div>
+            <div id="pdfDate" style="text-align: right; color: #666;"></div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px;">
+            <div style="background: #f8fafc; padding: 15px; border-radius: 8px;">
+                <h3 style="margin-top: 0; border-bottom: 1px solid #ddd;">Cliente</h3>
+                <p id="pdfClient"></p>
+            </div>
+            <div style="background: #f8fafc; padding: 15px; border-radius: 8px;">
+                <h3 style="margin-top: 0; border-bottom: 1px solid #ddd;">Vehículo</h3>
+                <p id="pdfVehicle"></p>
+                <p id="pdfPlate"></p>
+            </div>
+        </div>
+
+        <h3 style="border-left: 4px solid #2563eb; padding-left: 10px; margin-bottom: 15px;">Puntos de Daño Registrados</h3>
+        <div id="pdfDamageList" style="margin-bottom: 30px;"></div>
+
+        <h3 style="border-left: 4px solid #2563eb; padding-left: 10px; margin-bottom: 15px;">Evidencia Fotográfica</h3>
+        <div id="pdfPhotoGrid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;"></div>
+    </div>
+
+    <script>
+        const damagePoints = [
+            "Parachoques Delantero ",
+            "Capó  ",
+            "Techo ",
+            "Parachoques Trasero",
+            "Puertas Lado Conductor",
+            "Puertas Lado Pasajero",
+            "Llantas ",
+            "Cristales ",
+            "Interior ",
+            "Faros"
+        ];
+
+        let checklistData = damagePoints.map((name, index) => ({
+            id: index,
+            name: name,
+            checked: false,
+            note: "",
+            photo: null
+        }));
+
+        let generalPhotos = [];
+
+        // Inicializar Interfaz
+        function init() {
+            const container = document.getElementById('checklistContainer');
+            checklistData.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'damage-item flex flex-col md:flex-row md:items-center gap-3 py-4';
+                div.innerHTML = `
+                    <div class="flex items-center flex-1">
+                        <input type="checkbox" id="check-${item.id}" class="w-5 h-5 mr-3 accent-blue-500" onchange="updateCheck(${item.id}, this.checked)">
+                        <label class="font-medium flex-1">${item.name}</label>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input type="text" placeholder="Nota de daño..." class="input-field text-sm py-1" oninput="updateNote(${item.id}, this.value)">
+                        <label class="bg-slate-700 p-2 rounded cursor-pointer hover:bg-slate-600">
+                            📷
+                            <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleChecklistPhoto(${item.id}, this)">
+                        </label>
+                        <img id="img-preview-${item.id}" class="photo-preview hidden">
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function updateCheck(id, val) { checklistData[id].checked = val; }
+        function updateNote(id, val) { checklistData[id].note = val; }
+
+        function handleChecklistPhoto(id, input) {
+            const file = input.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    checklistData[id].photo = e.target.result;
+                    const preview = document.getElementById(`img-preview-${id}`);
+                    preview.src = e.target.result;
+                    preview.classList.remove('hidden');
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function handleGeneralPhoto(input) {
+            const file = input.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    generalPhotos.push(e.target.result);
+                    renderGeneralPhotos();
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function renderGeneralPhotos() {
+            const container = document.getElementById('generalPhotos');
+            container.innerHTML = '';
+            generalPhotos.forEach((src, index) => {
+                const img = document.createElement('img');
+                img.src = src;
+                img.className = 'w-20 h-20 object-cover rounded-lg border-2 border-blue-500';
+                container.appendChild(img);
+            });
+        }
+
+        async function generatePDF() {
+            const { jsPDF } = window.jspdf;
+            const btn = event.target;
+            const originalText = btn.innerText;
+            btn.innerText = "⏳ Generando PDF...";
+            btn.disabled = true;
+
+            // Llenar datos en el template invisible
+            document.getElementById('pdfClient').innerText = document.getElementById('clientName').value || 'Sin Nombre';
+            document.getElementById('pdfVehicle').innerText = "Vehículo: " + (document.getElementById('carModel').value || 'N/A');
+            document.getElementById('pdfPlate').innerText = "Placa: " + (document.getElementById('carPlate').value || 'N/A');
+            document.getElementById('pdfDate').innerText = new Date().toLocaleDateString();
+
+            const damageList = document.getElementById('pdfDamageList');
+            damageList.innerHTML = '';
+            checklistData.forEach(item => {
+                if(item.checked || item.note) {
+                    const p = document.createElement('div');
+                    p.style.padding = '5px';
+                    p.style.marginBottom = '5px';
+                    p.style.background = item.checked ? '#fee2e2' : '#f1f5f9';
+                    p.innerHTML = `<strong>${item.checked ? '⚠️' : '✓'} ${item.name}:</strong> ${item.note || 'Sin observaciones'}`;
+                    damageList.appendChild(p);
+                }
+            });
+
+            const photoGrid = document.getElementById('pdfPhotoGrid');
+            photoGrid.innerHTML = '';
+            
+            // Añadir fotos de checklist
+            checklistData.filter(i => i.photo).forEach(i => {
+                const img = document.createElement('img');
+                img.src = i.photo;
+                img.style.width = '100%';
+                img.style.borderRadius = '5px';
+                photoGrid.appendChild(img);
+            });
+
+            // Añadir fotos generales
+            generalPhotos.forEach(src => {
+                const img = document.createElement('img');
+                img.src = src;
+                img.style.width = '100%';
+                img.style.borderRadius = '5px';
+                photoGrid.appendChild(img);
+            });
+
+            const element = document.getElementById('pdf-content');
+            
+            try {
+                const canvas = await html2canvas(element, { scale: 2 });
+                const imgData = canvas.toDataURL('image/jpeg', 0.8);
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                const imgProps = pdf.getImageProperties(imgData);
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+                
+                pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                pdf.save(`Inspeccion_${document.getElementById('carPlate').value || 'Vehiculo'}.pdf`);
+            } catch (err) {
+                console.error("Error al generar PDF:", err);
+            } finally {
+                btn.innerText = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
